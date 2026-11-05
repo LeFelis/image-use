@@ -886,8 +886,6 @@ def _build_payload(
         "tool_choice": tool_choice,
         "parallel_tool_calls": False,
         "store": False,
-        "reasoning": {"effort": "low", "summary": "auto"},
-        "include": ["reasoning.encrypted_content"],
         "text": {"verbosity": "low"},
     }
 
