@@ -21,16 +21,19 @@ description: >-
 # image-use — agent skill
 
 > **Installation locale de cette machine — prioritaire sur tout le reste de ce fichier.**
-> - Appeler uniquement `image-use` (dans le PATH : `~/.local/bin/image-use`, enveloppe
->   qui force `--backend codex` et coupe la vérification de mise à jour). Ne pas appeler la
->   copie située à côté de ce fichier, ne pas passer `--backend web/auto/gemini/agy`.
+> - Appeler uniquement `image-use` (dans le PATH : `~/.local/bin/image-use`, enveloppe qui
+>   choisit la route web — Google Chrome, profil « image », via l'extension chrome-use — et
+>   coupe la vérification de mise à jour). Ne pas appeler la copie située à côté de ce fichier,
+>   ne pas passer `--profile`, ni `--backend gemini/agy`. Si la route web échoue (Chrome fermé,
+>   relais non connecté), le dire à l'utilisateur ; `--backend codex` est un repli possible
+>   (quota Codex) seulement s'il l'accepte.
 > - Ne **jamais** : faire le « self-heal » (curl/git clone), lancer `upgrade`/`update`,
 >   `doctor`, installer chrome-use, utiliser `--upload`, `style pull/publish/upload`,
 >   `--style-online` ou un `--style` absent de la bibliothèque locale. Le script porte un
 >   correctif local (branche `local-fix` de `~/opt/image-use`) qu'une mise à jour effacerait.
 > - Si la commande échoue, montrer l'erreur à l'utilisateur au lieu de réparer l'installation.
 > - Usage courant : `image-use "prompt" -o chemin.png` ; référence : `-i ref.png` ;
->   chemin seul en sortie : `--quiet`. Environ 40 s par image.
+>   chemin seul en sortie : `--quiet`. Environ 1 min 30 par image (route web), une génération à la fois.
 
 A standalone Python CLI that produces images via the user's existing subscriptions — ChatGPT by default, Codex as fallback, Gemini on request. (Formerly `chatgpt-imagegen`; that command still works as an alias for `image-use`.) No API key, no network service, no extra config. It has **two OpenAI backends** that hit different usage buckets — pick with `--backend` — plus **two opt-in Google/Gemini backends** for users who also have a Gemini subscription.
 
