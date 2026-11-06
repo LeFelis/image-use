@@ -2956,10 +2956,14 @@ def _submit_web_prompt(ab, session, user_text, n_refs, remaining, emit,
             raise GatewayError(f"required Project Send stopped: {error}; prompt not submitted. "
                                "Draft retained; inspect it before retrying.") from error
         send_selector = f'button[data-image-use-project-send="{guard_token}"]'
+    # local-fix (2026-11-06): a click right after the paste was sometimes ignored
+    # (prompt still in the composer, Send enabled); let the editor settle first.
+    time.sleep(1.0)
     try:
         _ab(ab, "click", send_selector, session=session, timeout=min(20.0, remaining()))
     except GatewayError as error:
         send_error = error
+    click_time, reclicked = time.monotonic(), bool(guard_token)
     if guard_token:
         try:
             guarded = _finish_project_send_guard(ab, session, guard_token, remaining)
@@ -2985,6 +2989,19 @@ def _submit_web_prompt(ab, session, user_text, n_refs, remaining, emit,
         if state.get("text") == "" and new_turns == 1:
             emit("prompt submitted once")
             return
+        # local-fix: the click was not taken if, seconds later, the composer still
+        # holds exactly our prompt and no user message appeared. Nothing was
+        # submitted, so one more click cannot send it twice.
+        if (not reclicked and new_turns == 0 and not state.get("busy")
+                and time.monotonic() - click_time >= 6.0
+                and _canonicalize_composer_text(state.get("text") or "")
+                == _canonicalize_composer_text(user_text)):
+            reclicked = True
+            emit("warning: Send click not taken (prompt still in the composer); clicking once more")
+            try:
+                _ab(ab, "click", send_selector, session=session, timeout=min(20.0, remaining()))
+            except GatewayError as error:
+                send_error = error
         if time.monotonic() >= sent_deadline:
             break
         time.sleep(1.0)
