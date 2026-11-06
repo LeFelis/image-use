@@ -36,6 +36,8 @@ description: >-
 >   rien et donne l'heure à partir de laquelle réessayer : attendre cette heure ou le dire à
 >   l'utilisateur ; ne pas boucler, ne pas lancer de demandes en parallèle, et ne passer
 >   `IMAGE_USE_SANS_LIMITE=1` qu'avec son accord explicite.
+> - Si un serveur MCP `image` (image-mcp, `~/opt/image-mcp`) est branché dans la session, le préférer :
+>   file partagée entre dépôts, cadencement de la limite, accessible depuis les devcontainers.
 > - Usage courant : `image-use "prompt" -o chemin.png` ; référence : `-i ref.png` ;
 >   chemin seul en sortie : `--quiet`. Environ 1 min 30 par image (route web), une génération à la fois.
 
