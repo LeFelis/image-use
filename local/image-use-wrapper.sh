@@ -2,6 +2,7 @@
 # Enveloppe locale d'image-use (~/opt/image-use, branche local-fix ; copie versionnée : local/image-use-wrapper.sh).
 # Route web par défaut : Google Chrome, profil « image », relié par l'extension chrome-use (--profile relay).
 # Repli manuel : image-use --backend codex … (quota Codex, sans navigateur).
+# Appelant : IMAGE_USE_APPELANT (ex. mcp:<dépôt>, posé par image-mcp), sinon codex/claude/manuel.
 # Journal d'usage (ni prompt ni chemin) : ~/.local/state/image-use/usage.log, une ligne start puis end par image.
 # Limite : IMAGE_USE_LIMITE images (défaut 5) par IMAGE_USE_FENETRE secondes (défaut 600), tous backends et
 # appelants confondus ; au-delà, refus immédiat (code 75) avec le délai à attendre. Passe-droit : IMAGE_USE_SANS_LIMITE=1.
@@ -23,7 +24,8 @@ for a in "$@"; do
   [ "$prev" = --backend ] && be=$a
   prev=$a
 done
-if [ -n "$CODEX_THREAD_ID" ]; then who=codex; elif [ -n "$CLAUDECODE" ]; then who=claude; else who=manuel; fi
+if [ -n "$IMAGE_USE_APPELANT" ]; then who=$(printf %s "$IMAGE_USE_APPELANT" | tr -c 'A-Za-z0-9:._-' _ | cut -c1-40)
+elif [ -n "$CODEX_THREAD_ID" ]; then who=codex; elif [ -n "$CLAUDECODE" ]; then who=claude; else who=manuel; fi
 relay="--profile relay"
 case " $* " in *" --profile "*|*" --profile="*) relay= ;; esac
 
