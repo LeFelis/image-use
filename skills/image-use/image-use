@@ -2127,7 +2127,9 @@ def _ensure_web_model(ab, session, model_label, remaining, emit) -> None:
             emit("warning: model picker not found; leaving model as-is")
             return
         cur_text = btn.get("text", "").strip().lower()
-        if any(cur_text.startswith(w) for w in wants):
+        # local-fix: the picker may read "Thinking effort Instant" — accept the
+        # candidate as a word anywhere in the label, not only as a prefix.
+        if any(cur_text.startswith(w) or w in cur_text.split() for w in wants):
             return  # already on an acceptable model (picker is sticky)
         emit(f"switching model {btn.get('text')!r} → first of {candidates}")
         _ab(ab, "click", str(btn["x"]), str(btn["y"]),
@@ -2159,6 +2161,11 @@ def _ensure_web_model(ab, session, model_label, remaining, emit) -> None:
             emit(f"model set to {chosen!r}")
         else:
             emit(f"warning: model may not have switched (now {cur!r})")
+            try:  # local-fix: a menu left open swallows the Send click
+                _ab(ab, "press", "Escape", session=session,
+                    timeout=min(10.0, remaining()))
+            except GatewayError:
+                pass
     except WebRateLimited:
         raise
     except GatewayError as e:
@@ -2741,7 +2748,8 @@ def _upload_references(ab, session, ref_paths, remaining, emit) -> None:
     """
     if not ref_paths:
         return
-    initial = _web_composer_state(ab, session, remaining)
+    initial = _drop_own_draft(ab, session, remaining, lambda m: None,
+                              _web_composer_state(ab, session, remaining))
     if initial.get("text"):
         raise GatewayError("ChatGPT composer is not empty; references not uploaded. "
                            + _DRAFT_HINT)
@@ -2780,6 +2788,22 @@ def _upload_references(ab, session, ref_paths, remaining, emit) -> None:
 # behind by a failed run blocks the next one at the empty-composer check.
 _DRAFT_HINT = ("Clear the ChatGPT composer at https://chatgpt.com/ (a leftover draft "
                "is restored in new chats) or start a fresh chat, then retry.")
+
+
+_OWN_DRAFT_PREFIX = "Create an image with your built-in image generator"
+
+
+def _drop_own_draft(ab, session, remaining, emit, state: dict) -> dict:
+    """local-fix: ChatGPT restores an unsent draft in new chats. When that draft
+    is one of image-use's own prompts (unsent by definition), clear it instead of
+    failing; any other draft is left alone and still blocks the run."""
+    text = (state.get("text") or "").strip()
+    if not text.startswith(_OWN_DRAFT_PREFIX):
+        return state
+    emit("warning: clearing a leftover unsent image-use draft from the composer")
+    _clear_web_composer(ab, session, remaining)
+    time.sleep(0.5)
+    return _web_composer_state(ab, session, remaining)
 
 
 def _clear_web_composer(ab, session, remaining) -> None:
@@ -2870,7 +2894,8 @@ def _submit_web_prompt(ab, session, user_text, n_refs, remaining, emit,
     """
     if required_project_id:
         _assert_web_project(ab, session, required_project_id, remaining)
-    initial = _web_composer_state(ab, session, remaining)
+    initial = _drop_own_draft(ab, session, remaining, emit,
+                              _web_composer_state(ab, session, remaining))
     if initial.get("text"):
         raise GatewayError("ChatGPT composer is not empty; prompt not submitted. " + _DRAFT_HINT)
     emit("pasting prompt")
@@ -2984,6 +3009,19 @@ def _web_terminal_reply(text: str) -> str | None:
                 r"help with (?:that|this) (?:image )?request)"
                 r"(?:[.!](?:\s|$)|$|[,;]?\s+(?:because|due to|as it|under)\b)",
                 text, re.I):
+        return "refusal"
+    # local-fix: ChatGPT words refusals many ways ("the prompt may violate our
+    # guardrails around nudity…", "This request violates our content policies",
+    # "I can't help with that"…). The caller only asks once no image is present
+    # and nothing is streaming, so a keyword match is safe here.
+    if re.search(r"\bguardrails?\b|\bcontent polic(?:y|ies)\b|\busage polic(?:y|ies)\b"
+                 r"|\bviolat(?:e|es|ed|ing|ion)\b[^.]{0,60}\b(?:polic|guideline|guardrail|rules|terms)"
+                 r"|^(?:(?:i(?:['’]m| am)|we(?:['’]re| are)) (?:so |really )?sorry\b.{0,80})?"
+                 r"\b(?:i|we) (?:can(?:not|['’]t)|am unable to|(?:am|are) not able to|won['’]t) "
+                 r"(?:generate|create|make|produce|help|assist|draw|edit)\b"
+                 r"|politique(?:s)? (?:de contenu|d['’]utilisation)|\benfrei(?:ndre|nt)\b"
+                 r"|je ne peux pas (?:g[ée]n[ée]rer|cr[ée]er|produire|t['’]aider)",
+                 text, re.I):
         return "refusal"
     return None
 
