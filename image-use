@@ -3019,6 +3019,7 @@ def _web_terminal_reply(text: str) -> str | None:
                  r"|^(?:(?:i(?:['’]m| am)|we(?:['’]re| are)) (?:so |really )?sorry\b.{0,80})?"
                  r"\b(?:i|we) (?:can(?:not|['’]t)|am unable to|(?:am|are) not able to|won['’]t) "
                  r"(?:generate|create|make|produce|help|assist|draw|edit)\b"
+                 r"(?![^.;!]*\b(?:yet|right now|at the moment|a moment|later)\b)"
                  r"|politique(?:s)? (?:de contenu|d['’]utilisation)|\benfrei(?:ndre|nt)\b"
                  r"|je ne peux pas (?:g[ée]n[ée]rer|cr[ée]er|produire|t['’]aider)",
                  text, re.I):
