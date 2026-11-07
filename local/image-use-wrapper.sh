@@ -1,5 +1,7 @@
 #!/bin/sh
-# Enveloppe locale d'image-use (~/opt/image-use, branche local-fix ; copie versionnée : local/image-use-wrapper.sh).
+# Enveloppe locale d'image-use (branche local-fix ; copie versionnée : local/image-use-wrapper.sh).
+# Installée en prod : ~/.local/bin/image-use -> /files/image/MCP/prod/image-use/local/image-use-wrapper.sh.
+# chrome-use figé : <dossier du dépôt>/../bin (prod/bin), en tête du PATH, sans mise à jour automatique ; absent -> chrome-use du PATH.
 # Route web par défaut : Google Chrome, profil « image », relié par l'extension chrome-use (--profile relay).
 # Repli manuel : image-use --backend codex … (quota Codex, sans navigateur).
 # Appelant : IMAGE_USE_APPELANT (ex. mcp:<dépôt>, posé par image-mcp), sinon codex/claude/manuel.
@@ -8,10 +10,12 @@
 # appelants confondus ; au-delà, refus immédiat (code 75) avec le délai à attendre. Passe-droit : IMAGE_USE_SANS_LIMITE=1.
 # Les générations simultanées sont déjà mises en file par la lib (web : 1 à la fois, codex : 4).
 case "$1" in
-  upgrade|update|doctor) echo "image-use $1 : désactivé sur cette machine (correctif local, voir ~/opt/image-use branche local-fix)." >&2; exit 2 ;;
+  upgrade|update|doctor) echo "image-use $1 : désactivé sur cette machine (correctif local, voir le dépôt image-use, branche local-fix)." >&2; exit 2 ;;
 esac
 export IMAGE_USE_BACKEND="${IMAGE_USE_BACKEND:-web}" IMAGE_USE_NO_UPDATE_CHECK=1 USE_NO_UPDATE_CHECK=1
-BIN="$HOME/opt/image-use/image-use"
+D=$(dirname "$(dirname "$(readlink -f "$0")")")
+BIN="$D/image-use"
+[ -d "$D/../bin" ] && PATH="$(cd "$D/../bin" && pwd):$PATH" && export PATH CHROME_USE_AUTO_UPGRADE=0
 case "$1" in
   style|styles|upload|-h|--help|-V|--version) exec python3 "$BIN" "$@" ;;
 esac

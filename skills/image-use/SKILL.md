@@ -30,13 +30,13 @@ description: >-
 > - Ne **jamais** : faire le « self-heal » (curl/git clone), lancer `upgrade`/`update`,
 >   `doctor`, installer chrome-use, utiliser `--upload`, `style pull/publish/upload`,
 >   `--style-online` ou un `--style` absent de la bibliothèque locale. Le script porte un
->   correctif local (branche `local-fix` de `~/opt/image-use`) qu'une mise à jour effacerait.
+>   correctif local (branche `local-fix` de `/files/image/MCP/dev/image-use`, installée dans `/files/image/MCP/prod/image-use`) qu'une mise à jour effacerait.
 > - Si la commande échoue, montrer l'erreur à l'utilisateur au lieu de réparer l'installation.
 > - Limite locale : 5 images par 10 min au total. Un refus (code 75, « limite atteinte ») ne génère
 >   rien et donne l'heure à partir de laquelle réessayer : attendre cette heure ou le dire à
 >   l'utilisateur ; ne pas boucler, ne pas lancer de demandes en parallèle, et ne passer
 >   `IMAGE_USE_SANS_LIMITE=1` qu'avec son accord explicite.
-> - Si un serveur MCP `image` (image-mcp, `~/opt/image-mcp`) est branché dans la session, le préférer :
+> - Si un serveur MCP `image` (image-mcp, `/files/image/MCP/prod/image-mcp`) est branché dans la session, le préférer :
 >   file partagée entre dépôts, cadencement de la limite, accessible depuis les devcontainers.
 > - Usage courant : `image-use "prompt" -o chemin.png` ; référence : `-i ref.png` ;
 >   chemin seul en sortie : `--quiet`. Environ 1 min 30 par image (route web), une génération à la fois.
