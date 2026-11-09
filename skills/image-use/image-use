@@ -696,6 +696,16 @@ def _composition_clause(n_composition_refs: int, has_other_refs: bool) -> str:
             f"subject instead.")
 
 
+def _literal() -> bool:
+    """local-fix : IMAGE_USE_LITERAL=1 (posé par image-mcp) = texte de l'appelant envoyé tel quel.
+
+    Aucune formule ajoutée (« Edit… », « built-in image generator », « canonical subject »…) :
+    l'appelant écrit lui-même le rôle des références. Les garde-fous sont ailleurs : modèle
+    « Instant » forcé sur la page, outil image exigé côté codex, image native exigée au retour.
+    """
+    return _env_bool("IMAGE_USE_LITERAL")
+
+
 def _build_web_text(
     prompt: str, size: str, n_character_refs: int = 0, n_style_refs: int = 0,
     n_composition_refs: int = 0,
@@ -715,6 +725,8 @@ def _build_web_text(
     spells out which leading images are which. The character-only branch keeps
     the original is_edit wording so existing ad-hoc `--ref` behavior is unchanged.
     """
+    if _literal():
+        return prompt + (f" Aspect ratio / size: {size}." if size and size != "auto" else "")
     n_char, n_style = n_character_refs, n_style_refs
     if n_char and n_style:
         text = (
@@ -760,6 +772,8 @@ def _build_user_text(
     refs set the aesthetic only, character refs are the canonical subject, mixed
     spells out which leading images are which.
     """
+    if _literal():
+        return prompt
     n_char, n_style = n_character_refs, n_style_refs
     if n_char and n_style:
         user_text = (
@@ -866,7 +880,7 @@ def _build_payload(
         tool_choice = "required"
     else:
         content = [{"type": "input_text", "text": user_text}]
-        tool_choice = "auto"
+        tool_choice = "required" if _literal() else "auto"
 
     # The Codex backend requires `instructions` to match an allowlisted prompt.
     # We use a tiny system-style instruction known to be accepted on the Codex
@@ -2791,6 +2805,37 @@ _DRAFT_HINT = ("Clear the ChatGPT composer at https://chatgpt.com/ (a leftover d
 
 
 _OWN_DRAFT_PREFIX = "Create an image with your built-in image generator"
+_SENT_MAX = 50
+
+
+def _sent_file() -> Path:
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "image-use" / "textes-envoyes.sha256"
+
+
+def _sent_hash(text: str) -> str:
+    return hashlib.sha256(_canonicalize_composer_text(text).encode()).hexdigest()
+
+
+def _remember_sent(text: str) -> None:
+    """local-fix : garde l'empreinte des derniers textes envoyés (jamais le texte), pour reconnaître
+    un brouillon à nous resté dans la zone de saisie quand le texte est libre."""
+    try:
+        f = _sent_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        old = f.read_text().split() if f.exists() else []
+        f.write_text("\n".join((old + [_sent_hash(text)])[-_SENT_MAX:]) + "\n")
+    except OSError:
+        pass
+
+
+def _is_own_draft(text: str) -> bool:
+    if text.startswith(_OWN_DRAFT_PREFIX):
+        return True
+    try:
+        return _sent_hash(text) in _sent_file().read_text().split()
+    except OSError:
+        return False
 
 
 def _drop_own_draft(ab, session, remaining, emit, state: dict) -> dict:
@@ -2798,7 +2843,7 @@ def _drop_own_draft(ab, session, remaining, emit, state: dict) -> dict:
     is one of image-use's own prompts (unsent by definition), clear it instead of
     failing; any other draft is left alone and still blocks the run."""
     text = (state.get("text") or "").strip()
-    if not text.startswith(_OWN_DRAFT_PREFIX):
+    if not text or not _is_own_draft(text):
         return state
     emit("warning: clearing a leftover unsent image-use draft from the composer")
     _clear_web_composer(ab, session, remaining)
@@ -2899,6 +2944,7 @@ def _submit_web_prompt(ab, session, user_text, n_refs, remaining, emit,
     if initial.get("text"):
         raise GatewayError("ChatGPT composer is not empty; prompt not submitted. " + _DRAFT_HINT)
     emit("pasting prompt")
+    _remember_sent(user_text)
     _ab(ab, "fill", WEB_COMPOSER_SEL, "--stdin", input_text=user_text,
         session=session, timeout=min(60.0, remaining()))
     # ChatGPT keeps drafts across chats. Legacy mode undoes the paste on a

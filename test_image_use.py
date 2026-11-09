@@ -35,6 +35,11 @@ from contextlib import redirect_stderr
 from contextlib import redirect_stdout
 from pathlib import Path
 
+# local-fix : les tests n'écrivent jamais dans ~/.local/state (empreintes des textes envoyés).
+_ETAT_TESTS = tempfile.mkdtemp(prefix="image-use-etat-")
+os.environ["XDG_STATE_HOME"] = _ETAT_TESTS
+atexit.register(shutil.rmtree, _ETAT_TESTS, ignore_errors=True)
+
 _loader = importlib.machinery.SourceFileLoader(
     "cig", os.path.join(os.path.dirname(__file__), "image-use"))
 _spec = importlib.util.spec_from_loader("cig", _loader)
@@ -5934,3 +5939,42 @@ class CodexRelayProvider(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TexteLibre(unittest.TestCase):
+    """local-fix — IMAGE_USE_LITERAL=1 : le texte de l'appelant part tel quel."""
+
+    def setUp(self):
+        self._env = unittest.mock.patch.dict(os.environ, {"IMAGE_USE_LITERAL": "1"})
+        self._env.start()
+        self.addCleanup(self._env.stop)
+
+    def test_web_sans_formule(self):
+        t = cig._build_web_text("Create an image: a cat.", "auto", n_character_refs=1)
+        self.assertEqual(t, "Create an image: a cat.")
+        t = cig._build_web_text("Create an image: a cat.", "1024x1536", n_character_refs=1)
+        self.assertEqual(t, "Create an image: a cat. Aspect ratio / size: 1024x1536.")
+        for mot in ("built-in", "Edit the attached", "canonical subject"):
+            self.assertNotIn(mot, t)
+
+    def test_codex_sans_formule_et_outil_exige(self):
+        self.assertEqual(cig._build_user_text("Draw a cat", "1024x1024", "png"), "Draw a cat")
+        corps = cig._build_payload("Draw a cat", "auto", "png", "m")
+        self.assertEqual(corps["tool_choice"], "required")
+        self.assertEqual(corps["input"][0]["content"][0]["text"], "Draw a cat")
+
+    def test_sans_la_variable_l_ancienne_formule_reste(self):
+        with unittest.mock.patch.dict(os.environ, {"IMAGE_USE_LITERAL": ""}):
+            self.assertIn("canonical subject",
+                          cig._build_web_text("a cat", "auto", n_character_refs=1))
+            self.assertEqual(cig._build_payload("a cat", "auto", "png", "m")["tool_choice"], "auto")
+
+    def test_brouillon_libre_reconnu_par_empreinte(self):
+        with tempfile.TemporaryDirectory() as d, \
+                unittest.mock.patch.dict(os.environ, {"XDG_STATE_HOME": d}):
+            texte = "Create an image: a fox with  two\n tails."
+            self.assertFalse(cig._is_own_draft(texte))
+            cig._remember_sent(texte)
+            self.assertTrue(cig._is_own_draft(texte))
+            self.assertFalse(cig._is_own_draft("un autre brouillon"))
+            self.assertTrue(cig._is_own_draft(cig._OWN_DRAFT_PREFIX + " : x"))
