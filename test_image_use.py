@@ -4707,6 +4707,32 @@ class WebGenerateWait(unittest.TestCase):
             self._assert_terminal_body(
                 body, label, needle=needle, invented_reset=True)
 
+    def test_new_quota_wordings_are_terminal_on_the_first_poll(self):
+        """local-fix — formulations de la limite vues le 2026-11-10 (échec en ~2 s, plus de délai de 300 s)."""
+        for body, label, needle in (
+            ("The image generation limit was reached before the nightclub background could be "
+             "created. It resets today at 16:45 Paris time.", "reached, heure absolue",
+             "generation limit was reached"),
+            ("The image generator reached your usage limit, so no image was created. The limit "
+             "resets in about 58 minutes, after which you can retry this request.",
+             "reached your usage limit, relatif", "reached your usage limit"),
+            ("The image generator hit your usage limit, so no image was created. The limit is "
+             "expected to reset in about 1 hour and 3 minutes. You can retry then, or ask to use "
+             "the CLI, which requires an OpenAI API key.", "hit your usage limit", "hit your usage limit"),
+        ):
+            self._assert_terminal_body(body, label, needle=needle, invented_reset=False)
+            self.assertEqual(cig._web_terminal_reply(body), "quota", label)
+
+    def test_limit_mentions_without_reaching_it_stay_non_terminal(self):
+        self.assertIsNone(cig._web_terminal_reply("Here is your image; the usage limit for this account is 50 a day."))
+        self.assertIsNone(cig._web_terminal_reply("I have created the image you asked for."))
+
+    def test_assistant_reply_without_markdown_block_is_read(self):
+        """local-fix — réponse en simples <p> et séparateur de date `data-markdown-copy="exclude"` (limite atteinte)."""
+        self.assertIn(':not([data-markdown-copy="exclude"])', cig.WEB_ASSISTANT_BODY_SEL)
+        js = cig._JS_STATE % (json.dumps([]), json.dumps(cig.WEB_IMG_SRC_RE), cig._js_state_selectors())
+        self.assertIn("closest(SEL.user)", js)
+
     def test_first_poll_refusal_body_raises_plain_gateway_error(self):
         """Explicit refusals are terminal on the first poll, same routing."""
         for body, label, needle in (

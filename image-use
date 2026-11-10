@@ -268,7 +268,9 @@ WEB_USER_MSG_SEL = '[data-message-author-role="user"], [data-user-message-bubble
 # proves the assistant has actually answered (its h4 role heading renders
 # before the reply does, so the heading alone proves nothing).
 WEB_TURN_SEL = "[data-turn-key]"
-WEB_ASSISTANT_BODY_SEL = '[data-markdown-copy], [data-testid="generated-image-gallery"]'
+# local-fix : le séparateur de date (« Today 3:47 PM ») porte data-markdown-copy="exclude" : à écarter.
+WEB_ASSISTANT_BODY_SEL = ('[data-markdown-copy]:not([data-markdown-copy="exclude"]), '
+                          '[data-testid="generated-image-gallery"]')
 # A generated result in the redesigned UI. Its src is a blob: URL (not matched
 # by WEB_IMG_SRC_RE), which only the page itself can fetch.
 WEB_GEN_IMG_SEL = '[data-testid="generated-image-preview"] img'
@@ -1790,6 +1792,12 @@ _JS_STATE = r"""(() => {
     const body = t && t.querySelector('[data-conversation-role="assistant"]') &&
       t.querySelector(SEL.body);
     if (body) a = [body];
+    else if (t && t.querySelector('[data-conversation-role="assistant"]')) {
+      // local-fix : réponse sans bloc markdown (ex. limite atteinte : de simples <p>) ;
+      // le texte de l'appelant (bulle utilisateur) est exclu.
+      const ps = [...t.querySelectorAll('p')].filter(p => !p.closest(SEL.user));
+      if (ps.length) a = [{textContent: ps.map(p => p.textContent).join(' ')}];
+    }
   }
   const lastA = a[a.length - 1];
   const dlg = [...document.querySelectorAll('[role="dialog"]')]
@@ -3065,6 +3073,14 @@ def _web_terminal_reply(text: str) -> str | None:
     text = " ".join(text.split())
     if re.match(r"you(?:['’]ve| have) (?:hit|reached) (?:the|your) "
                 r"image (?:generation|creation) limit\b", text, re.I):
+        return "quota"
+    # local-fix: nouvelles formulations de la limite (« The image generation limit was
+    # reached… It resets today at 16:45 », « The image generator reached/hit your usage
+    # limit, so no image was created… resets in about 58 minutes »). Ancrées au début de
+    # la réponse : une citation ou une mention de passage n'est pas un signal terminal.
+    if re.match(r"(?:the )?image (?:generation|creation) limit\b[^.]{0,40}\b(?:reached|hit|exceeded)\b"
+                r"|(?:the )?image generat(?:or|ion) (?:has |have )?(?:reached|hit|exceeded) (?:your|the) "
+                r"(?:usage|generation|creation|image \w+) limit\b", text, re.I):
         return "quota"
     if re.match(r"(?:(?:i(?:['’]m| am) sorry|sorry)[,.!]?\s*(?:but\s+)?)?"
                 r"i (?:can(?:not|['’]t)|am unable to) "
