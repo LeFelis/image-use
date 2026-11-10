@@ -4720,6 +4720,13 @@ class WebGenerateWait(unittest.TestCase):
         ):
             self._assert_terminal_body(body, label, needle=needle)
 
+    def test_generator_blocked_reply_is_a_refusal(self):
+        """local-fix — « The image generator blocked the result… » est un refus immédiat (ticket 301)."""
+        body = ("I’ll create the portrait with soft morning light and a painted chalet kitchen.\n\n"
+                "The image generator blocked the result, so no image was produced. I can try a "
+                "version with ivory lace-trimmed lounge shorts.")
+        self._assert_terminal_body(body, "generator-blocked", needle="blocked the result")
+
     def test_ambiguous_replies_stay_non_terminal(self):
         """Only a narrow leading prefix is terminal — these bodies are not.
 
