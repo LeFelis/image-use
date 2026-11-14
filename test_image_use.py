@@ -6030,3 +6030,41 @@ class TexteLibre(unittest.TestCase):
             self.assertTrue(cig._is_own_draft(texte))
             self.assertFalse(cig._is_own_draft("un autre brouillon"))
             self.assertTrue(cig._is_own_draft(cig._OWN_DRAFT_PREFIX + " : x"))
+
+
+class LocalFixWebPlaces(unittest.TestCase):
+    """local-fix — IMAGE_USE_WEB_CONCURRENCY > 1 (image-mcp, chevauchement) : une place web par génération,
+    un onglet par place, plus de verrou chatgpt.com qui les remettrait en file."""
+
+    def test_session_par_place(self):
+        self.assertEqual(cig.session_web_par_place(0), cig.CHATGPT_WEB_SESSION)
+        self.assertEqual(cig.session_web_par_place(1), cig.CHATGPT_WEB_SESSION + "-1")
+
+    def test_deux_places_deux_index_puis_liberees(self):
+        if not cig._HAVE_FILE_LOCK:
+            self.skipTest("no file-locking primitive on this platform")
+        with tempfile.TemporaryDirectory() as td, \
+                unittest.mock.patch.object(tempfile, "gettempdir", lambda: td):
+            with cig._concurrency_slot("web", 2, False, time.monotonic()):
+                self.assertEqual(cig._web_slot, 0)
+                with cig._concurrency_slot("web", 2, False, time.monotonic()):
+                    self.assertEqual(cig._web_slot, 1)
+            self.assertIsNone(cig._web_slot)
+
+    def test_verrou_chatgpt_saute_avec_plusieurs_places(self):
+        if not cig._HAVE_FILE_LOCK:
+            self.skipTest("no file-locking primitive on this platform")
+        with tempfile.TemporaryDirectory() as td, unittest.mock.patch.dict(
+                os.environ, {"IMAGE_USE_WEB_LOCK": str(Path(td) / "l"), "IMAGE_USE_WEB_CONCURRENCY": "2"}), \
+                unittest.mock.patch.object(time, "sleep", lambda s: self.fail("mis en file")):
+            with cig._chatgpt_web_turn(False, time.monotonic()):
+                with cig._chatgpt_web_turn(False, time.monotonic()):
+                    self.assertFalse(cig._chatgpt_web_lock_held)
+
+    def test_une_place_garde_le_verrou(self):
+        if not cig._HAVE_FILE_LOCK:
+            self.skipTest("no file-locking primitive on this platform")
+        with tempfile.TemporaryDirectory() as td, unittest.mock.patch.dict(
+                os.environ, {"IMAGE_USE_WEB_LOCK": str(Path(td) / "l"), "IMAGE_USE_WEB_CONCURRENCY": "1"}):
+            with cig._chatgpt_web_turn(False, time.monotonic()):
+                self.assertTrue(cig._chatgpt_web_lock_held)

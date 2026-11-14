@@ -2302,6 +2302,9 @@ def _concurrency_slot(kind: str, limit: int, progress: bool, start: float) -> "I
                 f = open(os.path.join(base, f"chatgpt-imagegen-{kind}-{i}.lock"), "a+")
                 if _try_lock(f):
                     slot = f
+                    if kind == "web":
+                        global _web_slot
+                        _web_slot = i  # local-fix : un onglet par place (session_web_par_place)
                     break
                 f.close()
             else:
@@ -2319,6 +2322,19 @@ def _concurrency_slot(kind: str, limit: int, progress: bool, start: float) -> "I
         if slot is not None:
             _unlock(slot)
             slot.close()
+            if kind == "web":
+                globals()["_web_slot"] = None
+
+
+# local-fix : place web tenue par ce processus (None hors génération web ou sans verrou de fichier).
+_web_slot: int | None = None
+
+
+def session_web_par_place(slot: int) -> str:
+    """local-fix : session chrome-use d'une place web quand IMAGE_USE_WEB_CONCURRENCY > 1 : la place 0 garde
+    l'onglet habituel, la place i un onglet `chatgpt-web-i`. Au plus un onglet par place (jamais un par pid), et
+    une place n'est tenue que par un processus à la fois : deux générations ne pilotent jamais le même onglet."""
+    return CHATGPT_WEB_SESSION if slot == 0 else f"{CHATGPT_WEB_SESSION}-{slot}"
 
 
 # ---------------------------------------------------------------------------
@@ -2377,6 +2393,11 @@ def _chatgpt_web_turn(progress: bool, start: float) -> "Iterator[None]":
     rather than looking like a hang.
     """
     global _chatgpt_web_lock_held
+    if _backend_limit("web", WEB_CONCURRENCY_DEFAULT) > 1:
+        # local-fix : plusieurs générations web voulues (image-mcp, IMAGE_USE_WEB_CONCURRENCY) ; ce verrou les
+        # remettrait l'une derrière l'autre. Les places web (_concurrency_slot) bornent le nombre, chacune son onglet.
+        yield
+        return
     if not _HAVE_FILE_LOCK:
         # No locking primitive at all. Say so once: the user is running two
         # tools against one account with no gate, and should know.
@@ -2501,6 +2522,8 @@ def run_web(
         session = args.session
     elif _chatgpt_web_lock_held or _backend_limit("web", WEB_CONCURRENCY_DEFAULT) == 1:
         session = CHATGPT_WEB_SESSION
+    elif _web_slot is not None:
+        session = session_web_par_place(_web_slot)
     else:
         session = f"imagegen-{os.getpid()}"
     # Budget the generation from NOW, not from process start: web runs may have
