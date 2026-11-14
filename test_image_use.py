@@ -4733,6 +4733,25 @@ class WebGenerateWait(unittest.TestCase):
         js = cig._JS_STATE % (json.dumps([]), json.dumps(cig.WEB_IMG_SRC_RE), cig._js_state_selectors())
         self.assertIn("closest(SEL.user)", js)
 
+    def test_refusal_with_inline_code_is_read_whole(self):
+        """local-fix — refus en <p> contenant un passage en code (relevé le 2026-11-14 sur chatgpt.com) :
+        le passage en code n'est pas pris pour la réponse, la lecture en <p> rend le refus entier."""
+        root = _parse('<main><div data-turn-key="t"><div data-user-message-bubble="true"><p>Create an image</p></div>'
+                      '<div data-markdown-copy="exclude">Thursday 8:57 PM</div>'
+                      '<h4 data-conversation-role="assistant">ChatGPT</h4>'
+                      '<p>The image generator blocked the request after flagging it as sexual content. No image was '
+                      'created. Report it with request ID <span data-markdown-copy="inline-code">eae87d5a-0bf6</span>.</p>'
+                      '</div></main>')
+        turn = _select(root, "main " + cig.WEB_TURN_SEL)[-1]
+        self.assertEqual(_select(turn, cig.WEB_ASSISTANT_BODY_SEL), [])
+        self.assertEqual(len([p for p in _select(turn, "p") if not p.closest(cig.WEB_USER_MSG_SEL)]), 1)
+        self.assertEqual(cig._web_terminal_reply(
+            "The image generator blocked the request after flagging it as sexual content. No image was created. "
+            "If you believe the flag was an error, you can report it to OpenAI Support with request ID "
+            "eae87d5a-0bf6-4f2a-9852-5e1b7b7e327f."), "refusal")
+        self.assertEqual(cig._web_terminal_reply("The image generator blocked both renders during output review, "
+                                                 "so no portrait was produced."), "refusal")
+
     def test_first_poll_refusal_body_raises_plain_gateway_error(self):
         """Explicit refusals are terminal on the first poll, same routing."""
         for body, label, needle in (

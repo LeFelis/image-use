@@ -268,8 +268,11 @@ WEB_USER_MSG_SEL = '[data-message-author-role="user"], [data-user-message-bubble
 # proves the assistant has actually answered (its h4 role heading renders
 # before the reply does, so the heading alone proves nothing).
 WEB_TURN_SEL = "[data-turn-key]"
-# local-fix : le séparateur de date (« Today 3:47 PM ») porte data-markdown-copy="exclude" : à écarter.
-WEB_ASSISTANT_BODY_SEL = ('[data-markdown-copy]:not([data-markdown-copy="exclude"]), '
+# local-fix : le séparateur de date (« Today 3:47 PM ») porte data-markdown-copy="exclude" : à écarter ;
+# un passage en code d'une réponse en <p> porte data-markdown-copy="inline-code" : pris pour la réponse, il
+# cachait le refus (« …request ID `eae87d5a-…` ») et l'attente durait tout le --timeout.
+WEB_ASSISTANT_BODY_SEL = ('[data-markdown-copy]:not([data-markdown-copy="exclude"])'
+                          ':not([data-markdown-copy="inline-code"]), '
                           '[data-testid="generated-image-gallery"]')
 # A generated result in the redesigned UI. Its src is a blob: URL (not matched
 # by WEB_IMG_SRC_RE), which only the page itself can fetch.
